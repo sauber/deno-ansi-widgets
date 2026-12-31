@@ -64,3 +64,16 @@ Deno.test("Float of various lenghts", () => {
   const actual = scale(min, max, count);
   assertEquals(actual, expected);
 });
+
+Deno.test("scale can advance past the last multiplier", () => {
+  assertEquals(scale(90, 360, 4), [0, 200, 400, 600]);
+});
+
+Deno.test("scale checks coverage again after realigning the start", () => {
+  assertEquals(scale(-5.8, -1.9, 3), [-10, -5, 0]);
+});
+
+Deno.test("scale can span zero with only two labels", () => {
+  assertEquals(scale(-89, 27, 2), [-100, 100]);
+  assertEquals(scale(-0.41, 0.46, 2), [-0.5, 0.5]);
+});

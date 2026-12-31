@@ -22,7 +22,8 @@ export function scale(min: number, max: number, count: number): number[] {
   if (rawStep === 0) return Array(count).fill(min);
 
   // 1. Calculate a "nice" step value (tick) that is >= rawStep
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const exponent = Math.floor(Math.log10(rawStep));
+  const magnitude = Math.pow(10, exponent);
   const residual = rawStep / magnitude;
 
   // Choose multiplier candidates. For integer input ranges with a magnitude >= 1,
@@ -30,35 +31,31 @@ export function scale(min: number, max: number, count: number): number[] {
   // magnitudes or non-integer endpoints, include 2.5 to allow quarter/half steps.
   const useFractionalMultiplier =
     !(Number.isInteger(min) && Number.isInteger(max) && magnitude >= 1);
+  // Include 20: flooring the start can use up one interval, so we may
+  // need twice the raw step even when the first candidate is 10.
   const niceMultipliers = useFractionalMultiplier
-    ? [1, 2, 2.5, 5, 10]
-    : [1, 2, 5, 10];
-  let niceMultiplier = niceMultipliers.find((m) => m >= residual) ?? 10;
-  let tick = niceMultiplier * magnitude;
+    ? [1, 2, 2.5, 5, 10, 20]
+    : [1, 2, 5, 10, 20];
 
-  // 2. Calculate a "nice" start value that is <= min
-  let start = Math.floor(min / tick) * tick;
+  for (const multiplier of niceMultipliers) {
+    if (multiplier < residual) continue;
+    const tick = multiplier * magnitude;
+    const precision = Math.max(0, -exponent + (multiplier === 2.5 ? 1 : 0));
+    const round = (n: number) =>
+      precision > 100 ? n : Number(n.toFixed(precision));
 
-  // 3. Check if the scale covers the max value. If not, increase the tick to the next "nice" value.
-  if (start + (count - 1) * tick < max) {
-    const multiplierIndex = niceMultipliers.indexOf(niceMultiplier);
-    // If we are at 10, the next magnitude is 10 * magnitude. Otherwise, use the next multiplier.
-    if (multiplierIndex === niceMultipliers.length - 1) {
-      tick = 10 * magnitude;
-    } else {
-      niceMultiplier = niceMultipliers[multiplierIndex + 1];
-      tick = niceMultiplier * magnitude;
-    }
-    // Recalculate start with the new, larger tick
-    start = Math.floor(min / tick) * tick;
+    // Two consecutive multiples of a tick cannot straddle zero. With
+    // only two labels, align the start to the finer magnitude instead.
+    const unit = count === 2 ? magnitude : tick;
+    const start = round(Math.floor(min / unit) * unit);
+    if (start > min || round(start + (count - 1) * tick) < max) continue;
+
+    return Array.from({ length: count }, (_, i) => round(start + i * tick));
   }
 
-  // 4. Generate the scale points
-  const result: number[] = [];
-  // Handle floating point inaccuracies by fixing precision
-  const precision = Math.max(0, (tick.toString().split(".")[1] || "").length);
-  for (let i = 0; i < count; i++) {
-    result.push(parseFloat((start + i * tick).toFixed(precision)));
-  }
-  return result;
+  // Interpolate directly if a rounded scale cannot cover both endpoints.
+  return Array.from(
+    { length: count },
+    (_, i) => i === count - 1 ? max : min + i * rawStep,
+  );
 }
